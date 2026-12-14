@@ -38,8 +38,12 @@ const btnRecenter = document.getElementById("btn-recenter");
 const btnAimMode = document.getElementById("btn-aim-mode");
 const btnZoom = document.getElementById("btn-zoom");
 const btnAudio = document.getElementById("btn-audio");
+const btnTheme = document.getElementById("btn-theme");
 const btnFullscreen = document.getElementById("btn-fullscreen");
 const btnDiag = document.getElementById("btn-diag");
+const themeMetaEl = document.querySelector('meta[name="theme-color"]');
+const themePills = Array.from(document.querySelectorAll("[data-theme]"));
+const difficultyPills = Array.from(document.querySelectorAll("[data-difficulty]"));
 
 // Build 3-cycle 360-degree compass track (15 deg per mark, 36px wide)
 const MARK_WIDTH = 36;
@@ -213,6 +217,38 @@ async function enterFullscreenLandscape() {
   }
 }
 
+let activeTheme = "dusk";
+let activeDifficulty = "medium";
+
+function applyTheme(theme) {
+  activeTheme = theme;
+  game.setTheme(theme);
+  btnTheme.textContent = theme === "day" ? "☀ Day" : "🌙 Dusk";
+  btnTheme.classList.toggle("active", theme === "day");
+  if (themeMetaEl) {
+    themeMetaEl.content = theme === "day" ? "#1a6fe3" : "#0b1021";
+  }
+  themePills.forEach((pill) => {
+    pill.classList.toggle("active", pill.dataset.theme === theme);
+  });
+}
+
+function applyDifficulty(difficulty) {
+  activeDifficulty = difficulty;
+  game.setDifficulty(difficulty);
+  difficultyPills.forEach((pill) => {
+    pill.classList.toggle("active", pill.dataset.difficulty === difficulty);
+  });
+}
+
+themePills.forEach((pill) => {
+  pill.addEventListener("click", () => applyTheme(pill.dataset.theme));
+});
+
+difficultyPills.forEach((pill) => {
+  pill.addEventListener("click", () => applyDifficulty(pill.dataset.difficulty));
+});
+
 btnStart.addEventListener("click", async () => {
   startStatus.textContent = "Activating spatial audio, fullscreen & sensors...";
   audio.unlock();
@@ -225,10 +261,11 @@ btnStart.addEventListener("click", async () => {
 
   setTimeout(() => {
     gyro.recenter();
-  }, 120);
+  }, 150);
 
   startOverlay.classList.add("hidden");
   hud.classList.remove("hidden");
+  game.setDifficulty(activeDifficulty);
   game.start();
 });
 
@@ -255,6 +292,10 @@ btnAudio.addEventListener("click", () => {
   audio.setEnabled(audioOn);
   btnAudio.textContent = audioOn ? "Audio: ON" : "Audio: MUTED";
   btnAudio.classList.toggle("active", !audioOn);
+});
+
+btnTheme.addEventListener("click", () => {
+  applyTheme(activeTheme === "dusk" ? "day" : "dusk");
 });
 
 btnFullscreen.addEventListener("click", async () => {

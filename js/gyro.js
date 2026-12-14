@@ -2,8 +2,10 @@ import * as THREE from "three";
 
 const ZEE = new THREE.Vector3(0, 0, 1);
 const UP = new THREE.Vector3(0, 1, 0);
+const RIGHT = new THREE.Vector3(1, 0, 0);
 const Q1 = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5)); // -90 deg X
 const Q0 = new THREE.Quaternion();
+const ALIGNED_QUAT = new THREE.Quaternion();
 const EULER = new THREE.Euler();
 const FWD = new THREE.Vector3();
 
@@ -33,10 +35,11 @@ export class GyroAimController {
     this.baseWorldYaw = 0;
     this.lastStableRawYaw = 0;
     this.accumulatedRawYaw = 0;
+    this.pitchOffset = 0;
 
     // Desktop drag fallback (used automatically when gyro events aren't arriving)
     this.dragYaw = 0;
-    this.dragPitch = 0.08;
+    this.dragPitch = 0;
 
     // Kick offset from weapon recoil (decaying pitch kick)
     this.recoilPitch = 0;
@@ -97,9 +100,15 @@ export class GyroAimController {
       this.anchorRawYaw = this.lastStableRawYaw;
       this.accumulatedRawYaw = 0;
       this.hasYawAnchor = true;
+
+      // Also zero vertical mounting/stance pitch while keeping horizon roll level
+      this._buildYawAlignedQuat(ALIGNED_QUAT);
+      FWD.set(0, 0, -1).applyQuaternion(ALIGNED_QUAT);
+      const currentPitch = Math.asin(THREE.MathUtils.clamp(FWD.y, -1, 1));
+      this.pitchOffset = THREE.MathUtils.clamp(-currentPitch, -1.15, 1.15);
     } else {
       this.dragYaw = 0;
-      this.dragPitch = 0.05;
+      this.dragPitch = 0;
     }
   }
 
@@ -162,7 +171,8 @@ export class GyroAimController {
 
     if (!this.hasGyro) {
       this.hasGyro = true;
-      // Snap smoothing on first live gyro packet
+      // Calibrate both yaw & pitch and snap smoothing on first live gyro packet
+      this.recenter();
       this._buildTargetQuat();
       this.smoothQuat.copy(this.targetQuat);
     }
@@ -176,17 +186,17 @@ export class GyroAimController {
     return this.baseWorldYaw + this.accumulatedRawYaw * this.yawScale;
   }
 
-  _buildTargetQuat() {
+  _buildYawAlignedQuat(outQuat) {
     if (!this.hasGyro) {
       EULER.set(this.dragPitch, this.dragYaw, 0, "YXZ");
-      this.targetQuat.setFromEuler(EULER);
+      outQuat.setFromEuler(EULER);
       return;
     }
 
     if (this.yawScale === 1) {
       const yawOffset = this.baseWorldYaw - this.anchorRawYaw;
       Q0.setFromAxisAngle(UP, yawOffset);
-      this.targetQuat.copy(Q0).multiply(this.rawQuat);
+      outQuat.copy(Q0).multiply(this.rawQuat);
       return;
     }
 
@@ -198,7 +208,15 @@ export class GyroAimController {
     const tiltQuat = invRawYaw.multiply(this.rawQuat.clone());
     const scaledYaw = this.baseWorldYaw + this.accumulatedRawYaw * this.yawScale;
     Q0.setFromAxisAngle(UP, scaledYaw);
-    this.targetQuat.copy(Q0).multiply(tiltQuat);
+    outQuat.copy(Q0).multiply(tiltQuat);
+  }
+
+  _buildTargetQuat() {
+    this._buildYawAlignedQuat(this.targetQuat);
+    if (this.hasGyro && Math.abs(this.pitchOffset) > 0.0001) {
+      Q0.setFromAxisAngle(RIGHT, this.pitchOffset);
+      this.targetQuat.multiply(Q0);
+    }
   }
 
   update(camera, dt) {

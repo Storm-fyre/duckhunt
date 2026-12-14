@@ -39,6 +39,101 @@ const DUCK_TYPES = {
 export const ZOOM_LEVELS = [1.0, 2.0, 3.5];
 const BASE_FOV = 68;
 
+const THEME_PALETTES = {
+  dusk: {
+    skyTop: 0x0b1332,
+    skyMid: 0x283c72,
+    skyHorizon: 0xf28b50,
+    fogColor: 0x1f2848,
+    fogDensity: 0.0075,
+    sunDir: [-0.65, 0.24, -0.72],
+    sunColor: 0xffd27d,
+    sunLightColor: 0xffcb88,
+    sunLightIntensity: 1.9,
+    hemiSky: 0x9dc2ff,
+    hemiGround: 0x2a2438,
+    hemiIntensity: 1.15,
+    lakeColor: 0x16314c,
+    ringCenterColor: 0x4be3ff,
+    ringOuterColor: 0x557aa6,
+    mountainColor: 0x1b233d,
+    pineColor: 0x183c38,
+    cloudColor: 0xffc6a8,
+    cloudEmissive: 0x3b234a,
+    cloudEmissiveIntensity: 0.35,
+    moteColor: 0xffdf8e,
+    moteOpacity: 0.7,
+    exposure: 1.15,
+  },
+  day: {
+    skyTop: 0x1a6fe3,
+    skyMid: 0x62b8ff,
+    skyHorizon: 0xdff4ff,
+    fogColor: 0xaedcff,
+    fogDensity: 0.0048,
+    sunDir: [-0.48, 0.56, -0.68],
+    sunColor: 0xfff8cf,
+    sunLightColor: 0xfff5dc,
+    sunLightIntensity: 2.2,
+    hemiSky: 0xd9f2ff,
+    hemiGround: 0x4c7050,
+    hemiIntensity: 1.45,
+    lakeColor: 0x1e76a3,
+    ringCenterColor: 0xffffff,
+    ringOuterColor: 0x8be8ff,
+    mountainColor: 0x3c5b6e,
+    pineColor: 0x226b44,
+    cloudColor: 0xffffff,
+    cloudEmissive: 0x8db9e6,
+    cloudEmissiveIntensity: 0.22,
+    moteColor: 0xffffff,
+    moteOpacity: 0.4,
+    exposure: 1.04,
+  },
+};
+
+const DIFFICULTY_PRESETS = {
+  easy: {
+    label: "EASY FLIGHT",
+    speedMult: 0.78,
+    scaleMult: 1.25,
+    hitRadiusMult: 1.32,
+    baseActive: 3,
+    waveRamp: 0.9,
+    maxActive: 7,
+    spawnDelayMin: 0.65,
+    spawnDelayBase: 1.65,
+    aceChanceBoost: -0.05,
+    bomberMinWave: 3,
+  },
+  medium: {
+    label: "GOLDEN HOUR FLIGHT",
+    speedMult: 1.0,
+    scaleMult: 1.0,
+    hitRadiusMult: 1.0,
+    baseActive: 4,
+    waveRamp: 1.2,
+    maxActive: 9,
+    spawnDelayMin: 0.45,
+    spawnDelayBase: 1.35,
+    aceChanceBoost: 0,
+    bomberMinWave: 2,
+  },
+  hard: {
+    label: "ACE CHALLENGE",
+    speedMult: 1.28,
+    scaleMult: 0.82,
+    hitRadiusMult: 0.86,
+    baseActive: 5,
+    waveRamp: 1.4,
+    maxActive: 11,
+    spawnDelayMin: 0.32,
+    spawnDelayBase: 1.05,
+    aceChanceBoost: 0.08,
+    bomberMinWave: 1,
+  },
+};
+
 export class DuckShooterGame {
   constructor({ canvas, gyro, audio, ui }) {
     this.canvas = canvas;
@@ -73,6 +168,10 @@ export class DuckShooterGame {
     this.splashes = [];
     this.buoys = [];
     this.clouds = [];
+    this.rangeRings = [];
+
+    this.theme = "dusk";
+    this.difficulty = "medium";
 
     this.score = 0;
     this.hits = 0;
@@ -113,7 +212,7 @@ export class DuckShooterGame {
   _buildEnvironment() {
     // Sunset / twilight gradient sky dome
     const skyGeo = new THREE.SphereGeometry(240, 32, 20);
-    const skyMat = new THREE.ShaderMaterial({
+    this.skyMat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
       uniforms: {
@@ -142,25 +241,23 @@ export class DuckShooterGame {
         }
       `,
     });
-    this.scene.add(new THREE.Mesh(skyGeo, skyMat));
+    this.scene.add(new THREE.Mesh(skyGeo, this.skyMat));
 
     // Glowing Sun Disc (slightly West-North-West so lighting hits ducks cleanly)
     const sunDir = new THREE.Vector3(-0.65, 0.24, -0.72).normalize();
-    const sunMesh = new THREE.Mesh(
-      new THREE.CircleGeometry(14, 24),
-      new THREE.MeshBasicMaterial({ color: 0xffd27d, fog: false })
-    );
-    sunMesh.position.copy(sunDir).multiplyScalar(195);
-    sunMesh.lookAt(0, 1.65, 0);
-    this.scene.add(sunMesh);
+    this.sunMat = new THREE.MeshBasicMaterial({ color: 0xffd27d, fog: false });
+    this.sunMesh = new THREE.Mesh(new THREE.CircleGeometry(14, 24), this.sunMat);
+    this.sunMesh.position.copy(sunDir).multiplyScalar(195);
+    this.sunMesh.lookAt(0, 1.65, 0);
+    this.scene.add(this.sunMesh);
 
     // Lighting
-    const hemi = new THREE.HemisphereLight(0x9dc2ff, 0x2a2438, 1.15);
-    this.scene.add(hemi);
+    this.hemiLight = new THREE.HemisphereLight(0x9dc2ff, 0x2a2438, 1.15);
+    this.scene.add(this.hemiLight);
 
-    const sunLight = new THREE.DirectionalLight(0xffcb88, 1.9);
-    sunLight.position.copy(sunDir).multiplyScalar(90);
-    this.scene.add(sunLight);
+    this.sunLight = new THREE.DirectionalLight(0xffcb88, 1.9);
+    this.sunLight.position.copy(sunDir).multiplyScalar(90);
+    this.scene.add(this.sunLight);
 
     // Muzzle flash point light attached near player
     this.muzzleLight = new THREE.PointLight(0xffcb6b, 0, 14);
@@ -170,12 +267,12 @@ export class DuckShooterGame {
     // Lake Surface
     const lakeGeo = new THREE.CircleGeometry(110, 64);
     lakeGeo.rotateX(-Math.PI / 2);
-    const lakeMat = new THREE.MeshStandardMaterial({
+    this.lakeMat = new THREE.MeshStandardMaterial({
       color: 0x16314c,
       roughness: 0.22,
       metalness: 0.55,
     });
-    const lake = new THREE.Mesh(lakeGeo, lakeMat);
+    const lake = new THREE.Mesh(lakeGeo, this.lakeMat);
     lake.position.y = -1.8;
     this.scene.add(lake);
 
@@ -183,23 +280,25 @@ export class DuckShooterGame {
     [16, 32, 52].forEach((radius, idx) => {
       const ringGeo = new THREE.RingGeometry(radius - 0.08, radius + 0.08, 72);
       ringGeo.rotateX(-Math.PI / 2);
+      const isCenter = idx === 1;
       const ringMat = new THREE.MeshBasicMaterial({
-        color: idx === 1 ? 0x4be3ff : 0x557aa6,
+        color: isCenter ? 0x4be3ff : 0x557aa6,
         transparent: true,
-        opacity: idx === 1 ? 0.26 : 0.14,
+        opacity: isCenter ? 0.26 : 0.14,
       });
       const ring = new THREE.Mesh(ringGeo, ringMat);
       ring.position.y = -1.78;
       this.scene.add(ring);
+      this.rangeRings.push({ mat: ringMat, isCenter });
     });
 
     // 360° Mountains & Pine Tree Shoreline
-    const mountainMat = new THREE.MeshStandardMaterial({
+    this.mountainMat = new THREE.MeshStandardMaterial({
       color: 0x1b233d,
       roughness: 0.95,
       flatShading: true,
     });
-    const pineMat = new THREE.MeshStandardMaterial({
+    this.pineMat = new THREE.MeshStandardMaterial({
       color: 0x183c38,
       roughness: 0.9,
       flatShading: true,
@@ -214,7 +313,7 @@ export class DuckShooterGame {
       const dist = 82 + (i % 3) * 9;
       const h = 14 + ((i * 7) % 16);
       const r = 10 + ((i * 5) % 8);
-      const mtn = new THREE.Mesh(new THREE.ConeGeometry(r, h, 5), mountainMat);
+      const mtn = new THREE.Mesh(new THREE.ConeGeometry(r, h, 5), this.mountainMat);
       mtn.position.set(Math.cos(angle) * dist, h * 0.5 - 2.2, Math.sin(angle) * dist);
       mtn.rotation.y = i * 0.7;
       this.scene.add(mtn);
@@ -226,9 +325,9 @@ export class DuckShooterGame {
       const tree = new THREE.Group();
       const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.35, 2.2, 6), trunkMat);
       trunk.position.y = 1.1;
-      const crown1 = new THREE.Mesh(new THREE.ConeGeometry(1.7, 4.4, 6), pineMat);
+      const crown1 = new THREE.Mesh(new THREE.ConeGeometry(1.7, 4.4, 6), this.pineMat);
       crown1.position.y = 3.8;
-      const crown2 = new THREE.Mesh(new THREE.ConeGeometry(1.25, 3.4, 6), pineMat);
+      const crown2 = new THREE.Mesh(new THREE.ConeGeometry(1.25, 3.4, 6), this.pineMat);
       crown2.position.y = 5.6;
       tree.add(trunk, crown1, crown2);
       tree.position.set(Math.cos(angle) * dist, -1.8, Math.sin(angle) * dist);
@@ -271,7 +370,7 @@ export class DuckShooterGame {
     });
 
     // Stylized Low-Poly Clouds around 360°
-    const cloudMat = new THREE.MeshStandardMaterial({
+    this.cloudMat = new THREE.MeshStandardMaterial({
       color: 0xffc6a8,
       emissive: 0x3b234a,
       emissiveIntensity: 0.35,
@@ -282,7 +381,7 @@ export class DuckShooterGame {
       const group = new THREE.Group();
       const puffs = 3 + (i % 2);
       for (let p = 0; p < puffs; p++) {
-        const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(3.5 - p * 0.5, 0), cloudMat);
+        const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(3.5 - p * 0.5, 0), this.cloudMat);
         puff.position.set((p - 1) * 3.1, (p % 2) * 0.9, 0);
         group.add(puff);
       }
@@ -308,14 +407,63 @@ export class DuckShooterGame {
       motePos[i * 3 + 2] = Math.sin(a) * r;
     }
     moteGeo.setAttribute("position", new THREE.BufferAttribute(motePos, 3));
-    const moteMat = new THREE.PointsMaterial({
+    this.moteMat = new THREE.PointsMaterial({
       color: 0xffdf8e,
       size: 0.16,
       transparent: true,
       opacity: 0.7,
     });
-    this.motes = new THREE.Points(moteGeo, moteMat);
+    this.motes = new THREE.Points(moteGeo, this.moteMat);
     this.scene.add(this.motes);
+  }
+
+  setTheme(theme) {
+    const palette = THEME_PALETTES[theme];
+    if (!palette) return;
+    this.theme = theme;
+
+    this.skyMat.uniforms.topColor.value.setHex(palette.skyTop);
+    this.skyMat.uniforms.midColor.value.setHex(palette.skyMid);
+    this.skyMat.uniforms.horizonColor.value.setHex(palette.skyHorizon);
+
+    this.scene.fog.color.setHex(palette.fogColor);
+    this.scene.fog.density = palette.fogDensity;
+
+    const sunDir = new THREE.Vector3(...palette.sunDir).normalize();
+    this.sunMat.color.setHex(palette.sunColor);
+    this.sunMesh.position.copy(sunDir).multiplyScalar(195);
+    this.sunMesh.lookAt(0, 1.65, 0);
+
+    this.sunLight.position.copy(sunDir).multiplyScalar(90);
+    this.sunLight.color.setHex(palette.sunLightColor);
+    this.sunLight.intensity = palette.sunLightIntensity;
+
+    this.hemiLight.color.setHex(palette.hemiSky);
+    this.hemiLight.groundColor.setHex(palette.hemiGround);
+    this.hemiLight.intensity = palette.hemiIntensity;
+
+    this.lakeMat.color.setHex(palette.lakeColor);
+    for (const r of this.rangeRings) {
+      r.mat.color.setHex(r.isCenter ? palette.ringCenterColor : palette.ringOuterColor);
+    }
+
+    this.mountainMat.color.setHex(palette.mountainColor);
+    this.pineMat.color.setHex(palette.pineColor);
+    this.cloudMat.color.setHex(palette.cloudColor);
+    this.cloudMat.emissive.setHex(palette.cloudEmissive);
+    this.cloudMat.emissiveIntensity = palette.cloudEmissiveIntensity;
+
+    this.moteMat.color.setHex(palette.moteColor);
+    this.moteMat.opacity = palette.moteOpacity;
+
+    this.renderer.toneMappingExposure = palette.exposure;
+    document.body.classList.toggle("theme-day", theme === "day");
+  }
+
+  setDifficulty(difficulty) {
+    if (DIFFICULTY_PRESETS[difficulty]) {
+      this.difficulty = difficulty;
+    }
   }
 
   _createDuckMesh(kind) {
@@ -398,28 +546,28 @@ export class DuckShooterGame {
 
     group.add(leftPivot, rightPivot);
 
-    // Scale bombers bigger and aces sleeker
-    if (kind === "bomber") {
-      group.scale.setScalar(1.32);
-    } else if (kind === "ace") {
-      group.scale.setScalar(0.92);
-    }
+    const diff = DIFFICULTY_PRESETS[this.difficulty] || DIFFICULTY_PRESETS.medium;
+    const baseScale = kind === "bomber" ? 1.32 : kind === "ace" ? 0.92 : 1.0;
+    group.scale.setScalar(baseScale * diff.scaleMult);
 
     return { group, leftPivot, rightPivot };
   }
 
   _pickDuckKind() {
+    const diff = DIFFICULTY_PRESETS[this.difficulty] || DIFFICULTY_PRESETS.medium;
     const r = Math.random();
-    if (this.wave >= 2 && r < Math.min(0.26, 0.12 + this.wave * 0.03)) {
+    const aceThreshold = Math.max(0.06, Math.min(0.32, 0.14 + this.wave * 0.03 + diff.aceChanceBoost));
+    if (r < aceThreshold) {
       return "ace";
     }
-    if (this.wave >= 2 && r > 0.78 - Math.min(0.18, this.wave * 0.03)) {
+    if (this.wave >= diff.bomberMinWave && r > 0.78 - Math.min(0.18, this.wave * 0.03)) {
       return "bomber";
     }
-    return this.wave === 1 && r < 0.16 ? "ace" : "normal";
+    return "normal";
   }
 
   spawnDuck(forceAroundBack = false) {
+    const diff = DIFFICULTY_PRESETS[this.difficulty] || DIFFICULTY_PRESETS.medium;
     const kind = this._pickDuckKind();
     const cfg = DUCK_TYPES[kind];
     const { group, leftPivot, rightPivot } = this._createDuckMesh(kind);
@@ -438,12 +586,13 @@ export class DuckShooterGame {
     const radius = 22 + Math.random() * 20;
     const baseY = 3.2 + Math.random() * 11.5;
     const direction = Math.random() < 0.5 ? 1 : -1;
-    const speed = cfg.speed * (1 + (this.wave - 1) * 0.06);
+    const speed = cfg.speed * diff.speedMult * (1 + (this.wave - 1) * 0.06);
 
     const duck = {
       kind,
       cfg,
       hp: cfg.hp,
+      hitRadius: cfg.hitRadius * diff.hitRadiusMult,
       group,
       leftPivot,
       rightPivot,
@@ -517,12 +666,13 @@ export class DuckShooterGame {
     this.ducks.forEach((d) => this.scene.remove(d.group));
     this.ducks = [];
 
+    const diff = DIFFICULTY_PRESETS[this.difficulty] || DIFFICULTY_PRESETS.medium;
     // Seed initial 360 flight
     this.spawnDuck(false);
     this.spawnDuck(false);
     this.spawnDuck(true);
     this.spawnDuck(true);
-    this.ui.showWaveBanner(`WAVE 1 — GOLDEN HOUR FLIGHT`);
+    this.ui.showWaveBanner(`WAVE 1 — ${diff.label}`);
     this.audio.playWaveChime();
   }
 
@@ -570,7 +720,7 @@ export class DuckShooterGame {
       const perpDist = closestPt.distanceTo(duck.group.position);
 
       // Slightly generous radius at medium/long distance for gyro fun
-      const effectiveRadius = duck.cfg.hitRadius + along * 0.015;
+      const effectiveRadius = duck.hitRadius + along * 0.015;
       if (perpDist <= effectiveRadius && along < bestDist) {
         bestDist = along;
         bestDuck = duck;
@@ -811,12 +961,19 @@ export class DuckShooterGame {
 
     // Spawn & update ducks
     if (this.running) {
-      const targetActive = Math.min(9, 4 + Math.floor((this.wave - 1) * 1.2));
+      const diff = DIFFICULTY_PRESETS[this.difficulty] || DIFFICULTY_PRESETS.medium;
+      const targetActive = Math.min(
+        diff.maxActive,
+        diff.baseActive + Math.floor((this.wave - 1) * diff.waveRamp)
+      );
       const flyingCount = this.ducks.filter((d) => d.state === "flying").length;
       this.spawnTimer -= dt;
       if (flyingCount < targetActive && this.spawnTimer <= 0) {
         this.spawnDuck(Math.random() < 0.45);
-        this.spawnTimer = Math.max(0.45, 1.35 - this.wave * 0.09);
+        this.spawnTimer = Math.max(
+          diff.spawnDelayMin,
+          diff.spawnDelayBase - this.wave * 0.09
+        );
       }
     }
 

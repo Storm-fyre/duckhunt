@@ -8,6 +8,8 @@
   />
   <meta name="theme-color" content="#0b1021" />
   <title>Duck Hunt 360° — Window Into The World</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="stylesheet" href="./css/style.css" />
   <script type="importmap">
     {
@@ -113,6 +115,9 @@
         <button id="btn-audio" class="hud-btn" type="button" title="Mute or unmute 3D audio">
           Audio: ON
         </button>
+        <button id="btn-theme" class="hud-btn" type="button" title="Switch between Dusk and Day sky">
+          🌙 Dusk
+        </button>
         <button id="btn-fullscreen" class="hud-btn" type="button" title="Toggle fullscreen landscape">
           ⛶ Fullscreen
         </button>
@@ -126,40 +131,39 @@
   <!-- Calibration / Tap-to-Start Overlay -->
   <div id="start-overlay" class="start-overlay hud-interactive">
     <div class="start-card">
-      <div class="eyebrow">STAGE 1 RIG TEST • 360° GYRO + MOUSE</div>
+      <div class="eyebrow">360° GYRO + MOUSE RIG</div>
       <h1>DUCK HUNT <span>360°</span></h1>
       <p class="subtitle">
-        Hold your shoulder rig level facing forward, then tap below to lock fullscreen,
-        activate 3D spatial audio, and calibrate your gyro horizon.
+        Hold rig level facing straight ahead, pick sky &amp; difficulty, then tap to enter fullscreen.
       </p>
 
-      <div class="legend-grid">
-        <div class="legend-item">
-          <span class="key-pill">L-CLICK</span>
-          <span>Fire (center reticle)</span>
+      <div class="option-rows">
+        <div class="option-row">
+          <span class="option-label">SKY</span>
+          <div class="pill-group" role="group" aria-label="Sky theme">
+            <button class="pill-btn active" type="button" data-theme="dusk">🌙 Dusk</button>
+            <button class="pill-btn" type="button" data-theme="day">☀ Day</button>
+          </div>
         </div>
-        <div class="legend-item">
-          <span class="key-pill">SCROLL</span>
-          <span>Scope Zoom (1x / 2x / 3.5x)</span>
-        </div>
-        <div class="legend-item">
-          <span class="key-pill">360° TURN</span>
-          <span>Follow arrows &amp; audio cues</span>
-        </div>
-        <div class="legend-item">
-          <span class="key-pill">PC TEST</span>
-          <span>Drag to look • Click to shoot</span>
+
+        <div class="option-row">
+          <span class="option-label">DIFFICULTY</span>
+          <div class="pill-group" role="group" aria-label="Game difficulty">
+            <button class="pill-btn" type="button" data-difficulty="easy">Easy</button>
+            <button class="pill-btn active" type="button" data-difficulty="medium">Medium</button>
+            <button class="pill-btn" type="button" data-difficulty="hard">Hard</button>
+          </div>
         </div>
       </div>
 
       <div class="start-actions">
         <button id="btn-start" class="start-btn" type="button">
-          CALIBRATE &amp; LAUNCH FULLSCREEN
+          CALIBRATE &amp; PLAY
         </button>
       </div>
 
       <div id="start-status" class="start-status">
-        Ready — Bluetooth mouse sensor stays blocked against the bar; aim uses gyro only.
+        Tip: Chrome "Add to Home screen" opens fullscreen directly.
       </div>
     </div>
   </div>
