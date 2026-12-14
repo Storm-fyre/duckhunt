@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+  />
+  <meta name="theme-color" content="#0b1021" />
+  <title>Duck Hunt 360° — Window Into The World</title>
+  <link rel="stylesheet" href="./css/style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="game-canvas" aria-label="360 Duck Shooter 3D Arena"></canvas>
+
+  <!-- Subtle zoom vignette -->
+  <div id="scope-vignette" class="scope-vignette" aria-hidden="true"></div>
+
+  <!-- Off-screen directional target chevrons -->
+  <div id="edge-indicators" class="edge-indicators" aria-hidden="true"></div>
+
+  <!-- Floating 3D-projected hit score popups -->
+  <div id="hit-popups" class="hit-popups" aria-hidden="true"></div>
+
+  <!-- Center Scope Reticle -->
+  <div id="reticle" class="reticle zoom-1" aria-hidden="true">
+    <div class="reticle-ring"></div>
+    <div class="reticle-tick top"></div>
+    <div class="reticle-tick right"></div>
+    <div class="reticle-tick bottom"></div>
+    <div class="reticle-tick left"></div>
+    <div class="reticle-dot"></div>
+    <div id="hitmarker" class="hitmarker"></div>
+  </div>
+
+  <!-- Tactical Visor HUD -->
+  <div id="hud" class="hud hidden">
+    <!-- Top Row: Score, Compass Tape, Wave/Combo -->
+    <div class="hud-top">
+      <div class="hud-card score-card">
+        <div class="stat-block">
+          <span class="stat-label">SCORE</span>
+          <span id="score-val" class="stat-value">0</span>
+        </div>
+        <div class="stat-divider"></div>
+        <div class="stat-block">
+          <span class="stat-label">HITS</span>
+          <span id="hits-val" class="stat-value">0</span>
+        </div>
+        <div class="stat-divider"></div>
+        <div class="stat-block">
+          <span class="stat-label">ACC</span>
+          <span id="acc-val" class="stat-value">100%</span>
+        </div>
+      </div>
+
+      <div class="compass-shell" aria-label="360 Compass">
+        <div id="compass-track" class="compass-track"></div>
+        <div class="compass-caret"></div>
+        <div id="heading-deg" class="heading-deg">000° N</div>
+      </div>
+
+      <div class="hud-card wave-card">
+        <div class="stat-block">
+          <span class="stat-label">WAVE</span>
+          <span id="wave-val" class="stat-value accent">1</span>
+        </div>
+        <div class="stat-divider"></div>
+        <div class="stat-block">
+          <span class="stat-label">STREAK</span>
+          <span id="streak-val" class="stat-value gold">x1</span>
+        </div>
+        <div class="stat-divider"></div>
+        <div class="stat-block">
+          <span class="stat-label">ZOOM</span>
+          <span id="zoom-val" class="stat-value cyan">1.0x</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Wave Announcement Banner -->
+    <div id="wave-banner" class="wave-banner" aria-live="polite"></div>
+
+    <!-- Bottom Interactive Controls + Diagnostic Strip -->
+    <div class="hud-bottom">
+      <div id="diag-panel" class="diag-panel hidden">
+        <div class="diag-row">
+          <span id="diag-secure" class="diag-badge">HTTPS: --</span>
+          <span id="diag-gyro" class="diag-badge">GYRO: --</span>
+          <span id="diag-angles" class="diag-badge">YAW 0° | PITCH 0°</span>
+          <span id="diag-fps" class="diag-badge">FPS: --</span>
+        </div>
+        <div id="diag-mouse" class="diag-mouse">MOUSE LOG: waiting for input...</div>
+      </div>
+
+      <div class="controls-bar hud-interactive">
+        <button id="btn-recenter" class="hud-btn primary" type="button" title="Set current direction as forward">
+          ◎ Re-center
+        </button>
+        <button id="btn-aim-mode" class="hud-btn" type="button" title="Switch between 1:1 Room Scale and Seated Boost">
+          Mode: 1:1 Room
+        </button>
+        <button id="btn-zoom" class="hud-btn" type="button" title="Cycle scope zoom (or use mouse scroll wheel)">
+          Zoom: 1.0x
+        </button>
+        <button id="btn-audio" class="hud-btn" type="button" title="Mute or unmute 3D audio">
+          Audio: ON
+        </button>
+        <button id="btn-fullscreen" class="hud-btn" type="button" title="Toggle fullscreen landscape">
+          ⛶ Fullscreen
+        </button>
+        <button id="btn-diag" class="hud-btn" type="button" title="Show hardware & mouse event diagnostics">
+          ⚙ Diag
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Calibration / Tap-to-Start Overlay -->
+  <div id="start-overlay" class="start-overlay hud-interactive">
+    <div class="start-card">
+      <div class="eyebrow">STAGE 1 RIG TEST • 360° GYRO + MOUSE</div>
+      <h1>DUCK HUNT <span>360°</span></h1>
+      <p class="subtitle">
+        Hold your shoulder rig level facing forward, then tap below to lock fullscreen,
+        activate 3D spatial audio, and calibrate your gyro horizon.
+      </p>
+
+      <div class="legend-grid">
+        <div class="legend-item">
+          <span class="key-pill">L-CLICK</span>
+          <span>Fire (center reticle)</span>
+        </div>
+        <div class="legend-item">
+          <span class="key-pill">SCROLL</span>
+          <span>Scope Zoom (1x / 2x / 3.5x)</span>
+        </div>
+        <div class="legend-item">
+          <span class="key-pill">360° TURN</span>
+          <span>Follow arrows &amp; audio cues</span>
+        </div>
+        <div class="legend-item">
+          <span class="key-pill">PC TEST</span>
+          <span>Drag to look • Click to shoot</span>
+        </div>
+      </div>
+
+      <div class="start-actions">
+        <button id="btn-start" class="start-btn" type="button">
+          CALIBRATE &amp; LAUNCH FULLSCREEN
+        </button>
+      </div>
+
+      <div id="start-status" class="start-status">
+        Ready — Bluetooth mouse sensor stays blocked against the bar; aim uses gyro only.
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
