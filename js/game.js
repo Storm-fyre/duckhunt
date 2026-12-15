@@ -170,7 +170,7 @@ export class DuckShooterGame {
     this.clouds = [];
     this.rangeRings = [];
 
-    this.theme = "dusk";
+    this.theme = "day";
     this.difficulty = "medium";
 
     this.score = 0;
@@ -186,6 +186,7 @@ export class DuckShooterGame {
     this.lastShotAt = 0;
 
     this.running = false;
+    this.paused = false;
     this.elapsed = 0;
     this.spawnTimer = 0;
     this.fpsFrames = 0;
@@ -198,6 +199,7 @@ export class DuckShooterGame {
     this.featherGeo = new THREE.PlaneGeometry(0.28, 0.14);
 
     this._buildEnvironment();
+    this.setTheme(this.theme);
     this._bindResize();
   }
 
@@ -652,8 +654,34 @@ export class DuckShooterGame {
     duck.rightPivot.rotation.z = -flap;
   }
 
+  _clearActiveEntities() {
+    this.ducks.forEach((d) => this.scene.remove(d.group));
+    this.ducks = [];
+
+    this.feathers.forEach((f) => {
+      this.scene.remove(f.mesh);
+      f.mesh.material.dispose();
+    });
+    this.feathers = [];
+
+    this.tracers.forEach((t) => {
+      this.scene.remove(t.line);
+      t.line.geometry.dispose();
+      t.line.material.dispose();
+    });
+    this.tracers = [];
+
+    this.splashes.forEach((s) => {
+      this.scene.remove(s.mesh);
+      s.mesh.geometry.dispose();
+      s.mesh.material.dispose();
+    });
+    this.splashes = [];
+  }
+
   start() {
     this.running = true;
+    this.paused = false;
     this.score = 0;
     this.hits = 0;
     this.shots = 0;
@@ -662,9 +690,7 @@ export class DuckShooterGame {
     this.waveKills = 0;
     this._syncHudStats();
 
-    // Clear any existing ducks
-    this.ducks.forEach((d) => this.scene.remove(d.group));
-    this.ducks = [];
+    this._clearActiveEntities();
 
     const diff = DIFFICULTY_PRESETS[this.difficulty] || DIFFICULTY_PRESETS.medium;
     // Seed initial 360 flight
@@ -674,6 +700,20 @@ export class DuckShooterGame {
     this.spawnDuck(true);
     this.ui.showWaveBanner(`WAVE 1 — ${diff.label}`);
     this.audio.playWaveChime();
+  }
+
+  setPaused(paused) {
+    this.paused = Boolean(paused);
+    if (this.paused) {
+      this.ui.renderEdgeArrows([]);
+    }
+  }
+
+  stop() {
+    this.running = false;
+    this.paused = false;
+    this._clearActiveEntities();
+    this.ui.renderEdgeArrows([]);
   }
 
   stepZoom(dir = 1) {
@@ -688,7 +728,7 @@ export class DuckShooterGame {
   }
 
   fire() {
-    if (!this.running) return;
+    if (!this.running || this.paused) return;
     const now = performance.now();
     if (now - this.lastShotAt < 125) return;
     this.lastShotAt = now;
@@ -923,7 +963,9 @@ export class DuckShooterGame {
   }
 
   update(dt) {
-    this.elapsed += dt;
+    // Update 360 gyro aim & spatial audio listener
+    this.gyro.update(this.camera, dt);
+    this.audio.syncListener(this.camera);
 
     // Smooth camera zoom FOV
     const targetFov = BASE_FOV / ZOOM_LEVELS[this.zoomIndex];
@@ -933,110 +975,110 @@ export class DuckShooterGame {
       this.camera.updateProjectionMatrix();
     }
 
-    // Update 360 gyro aim & spatial audio listener
-    this.gyro.update(this.camera, dt);
-    this.audio.syncListener(this.camera);
+    if (!this.paused) {
+      this.elapsed += dt;
 
-    // Decay muzzle flash
-    if (this.muzzleLight.intensity > 0.01) {
-      this.muzzleLight.intensity *= Math.exp(-dt * 28);
-    } else {
-      this.muzzleLight.intensity = 0;
-    }
-
-    // Animate buoys, clouds, ambient motes
-    for (const buoy of this.buoys) {
-      buoy.position.y = -1.65 + Math.sin(this.elapsed * 2.1 + buoy.userData.phase) * 0.14;
-      buoy.userData.beacon.rotation.y += dt * 1.4;
-    }
-
-    for (const cloud of this.clouds) {
-      cloud.userData.angle += cloud.userData.speed * dt;
-      const { angle, dist, y } = cloud.userData;
-      cloud.position.set(Math.cos(angle) * dist, y, Math.sin(angle) * dist);
-      cloud.lookAt(0, y, 0);
-    }
-
-    this.motes.rotation.y += dt * 0.02;
-
-    // Spawn & update ducks
-    if (this.running) {
-      const diff = DIFFICULTY_PRESETS[this.difficulty] || DIFFICULTY_PRESETS.medium;
-      const targetActive = Math.min(
-        diff.maxActive,
-        diff.baseActive + Math.floor((this.wave - 1) * diff.waveRamp)
-      );
-      const flyingCount = this.ducks.filter((d) => d.state === "flying").length;
-      this.spawnTimer -= dt;
-      if (flyingCount < targetActive && this.spawnTimer <= 0) {
-        this.spawnDuck(Math.random() < 0.45);
-        this.spawnTimer = Math.max(
-          diff.spawnDelayMin,
-          diff.spawnDelayBase - this.wave * 0.09
-        );
-      }
-    }
-
-    for (let i = this.ducks.length - 1; i >= 0; i--) {
-      const d = this.ducks[i];
-      if (d.state === "flying") {
-        this._positionDuck(d, dt);
+      // Decay muzzle flash
+      if (this.muzzleLight.intensity > 0.01) {
+        this.muzzleLight.intensity *= Math.exp(-dt * 28);
       } else {
-        d.fallVelY -= 22 * dt;
-        d.group.position.y += d.fallVelY * dt;
-        d.group.rotation.z += d.spinVel * dt;
-        d.group.rotation.x += 6 * dt;
-        if (d.group.position.y <= -1.75) {
-          this._spawnSplash(d.group.position.x, d.group.position.z);
-          this.scene.remove(d.group);
-          this.ducks.splice(i, 1);
+        this.muzzleLight.intensity = 0;
+      }
+
+      // Animate buoys, clouds, ambient motes
+      for (const buoy of this.buoys) {
+        buoy.position.y = -1.65 + Math.sin(this.elapsed * 2.1 + buoy.userData.phase) * 0.14;
+        buoy.userData.beacon.rotation.y += dt * 1.4;
+      }
+
+      for (const cloud of this.clouds) {
+        cloud.userData.angle += cloud.userData.speed * dt;
+        const { angle, dist, y } = cloud.userData;
+        cloud.position.set(Math.cos(angle) * dist, y, Math.sin(angle) * dist);
+        cloud.lookAt(0, y, 0);
+      }
+
+      this.motes.rotation.y += dt * 0.02;
+
+      // Spawn & update ducks
+      if (this.running) {
+        const diff = DIFFICULTY_PRESETS[this.difficulty] || DIFFICULTY_PRESETS.medium;
+        const targetActive = Math.min(
+          diff.maxActive,
+          diff.baseActive + Math.floor((this.wave - 1) * diff.waveRamp)
+        );
+        const flyingCount = this.ducks.filter((d) => d.state === "flying").length;
+        this.spawnTimer -= dt;
+        if (flyingCount < targetActive && this.spawnTimer <= 0) {
+          this.spawnDuck(Math.random() < 0.45);
+          this.spawnTimer = Math.max(
+            diff.spawnDelayMin,
+            diff.spawnDelayBase - this.wave * 0.09
+          );
         }
       }
-    }
 
-    // Feathers
-    for (let i = this.feathers.length - 1; i >= 0; i--) {
-      const f = this.feathers[i];
-      f.life -= dt;
-      f.vel.y -= 7.5 * dt;
-      f.vel.multiplyScalar(Math.exp(-dt * 1.5));
-      f.mesh.position.addScaledVector(f.vel, dt);
-      f.mesh.rotation.x += f.rotSpeed.x * dt;
-      f.mesh.rotation.y += f.rotSpeed.y * dt;
-      f.mesh.rotation.z += f.rotSpeed.z * dt;
-      f.mesh.material.opacity = Math.max(0, f.life / f.maxLife);
-      if (f.life <= 0) {
-        this.scene.remove(f.mesh);
-        f.mesh.material.dispose();
-        this.feathers.splice(i, 1);
+      for (let i = this.ducks.length - 1; i >= 0; i--) {
+        const d = this.ducks[i];
+        if (d.state === "flying") {
+          this._positionDuck(d, dt);
+        } else {
+          d.fallVelY -= 22 * dt;
+          d.group.position.y += d.fallVelY * dt;
+          d.group.rotation.z += d.spinVel * dt;
+          d.group.rotation.x += 6 * dt;
+          if (d.group.position.y <= -1.75) {
+            this._spawnSplash(d.group.position.x, d.group.position.z);
+            this.scene.remove(d.group);
+            this.ducks.splice(i, 1);
+          }
+        }
       }
-    }
 
-    // Tracers
-    for (let i = this.tracers.length - 1; i >= 0; i--) {
-      const t = this.tracers[i];
-      t.life -= dt;
-      t.line.material.opacity = Math.max(0, t.life / t.maxLife);
-      if (t.life <= 0) {
-        this.scene.remove(t.line);
-        t.line.geometry.dispose();
-        t.line.material.dispose();
-        this.tracers.splice(i, 1);
+      // Feathers
+      for (let i = this.feathers.length - 1; i >= 0; i--) {
+        const f = this.feathers[i];
+        f.life -= dt;
+        f.vel.y -= 7.5 * dt;
+        f.vel.multiplyScalar(Math.exp(-dt * 1.5));
+        f.mesh.position.addScaledVector(f.vel, dt);
+        f.mesh.rotation.x += f.rotSpeed.x * dt;
+        f.mesh.rotation.y += f.rotSpeed.y * dt;
+        f.mesh.rotation.z += f.rotSpeed.z * dt;
+        f.mesh.material.opacity = Math.max(0, f.life / f.maxLife);
+        if (f.life <= 0) {
+          this.scene.remove(f.mesh);
+          f.mesh.material.dispose();
+          this.feathers.splice(i, 1);
+        }
       }
-    }
 
-    // Water splashes
-    for (let i = this.splashes.length - 1; i >= 0; i--) {
-      const s = this.splashes[i];
-      s.life -= dt;
-      const progress = 1 - s.life / s.maxLife;
-      s.mesh.scale.setScalar(1 + progress * 4.2);
-      s.mesh.material.opacity = Math.max(0, 0.85 * (1 - progress));
-      if (s.life <= 0) {
-        this.scene.remove(s.mesh);
-        s.mesh.geometry.dispose();
-        s.mesh.material.dispose();
-        this.splashes.splice(i, 1);
+      // Tracers
+      for (let i = this.tracers.length - 1; i >= 0; i--) {
+        const t = this.tracers[i];
+        t.life -= dt;
+        t.line.material.opacity = Math.max(0, t.life / t.maxLife);
+        if (t.life <= 0) {
+          this.scene.remove(t.line);
+          t.line.geometry.dispose();
+          t.line.material.dispose();
+          this.tracers.splice(i, 1);
+        }
+      }
+
+      // Water splashes
+      for (let i = this.splashes.length - 1; i >= 0; i--) {
+        const s = this.splashes[i];
+        s.life -= dt;
+        const progress = 1 - s.life / s.maxLife;
+        s.mesh.scale.setScalar(1 + progress * 4.2);
+        s.mesh.material.opacity = Math.max(0, 0.85 * (1 - progress));
+        if (s.life <= 0) {
+          this.scene.remove(s.mesh);
+          s.mesh.geometry.dispose();
+          s.mesh.material.dispose();
+          this.splashes.splice(i, 1);
+        }
       }
     }
 
@@ -1044,8 +1086,10 @@ export class DuckShooterGame {
 
     // Update UI compass, directional chevrons, and FPS
     this.ui.updateCompass(this.gyro.headingDeg);
-    if (this.running) {
+    if (this.running && !this.paused) {
       this._updateEdgeIndicators();
+    } else {
+      this.ui.renderEdgeArrows([]);
     }
 
     this.fpsFrames += 1;

@@ -6,7 +6,7 @@
     name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
   />
-  <meta name="theme-color" content="#0b1021" />
+  <meta name="theme-color" content="#1a6fe3" />
   <title>Duck Hunt 360° — Window Into The World</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
@@ -115,8 +115,8 @@
         <button id="btn-audio" class="hud-btn" type="button" title="Mute or unmute 3D audio">
           Audio: ON
         </button>
-        <button id="btn-theme" class="hud-btn" type="button" title="Switch between Dusk and Day sky">
-          🌙 Dusk
+        <button id="btn-theme" class="hud-btn active" type="button" title="Switch between Dusk and Day sky">
+          ☀ Day
         </button>
         <button id="btn-fullscreen" class="hud-btn" type="button" title="Toggle fullscreen landscape">
           ⛶ Fullscreen
@@ -124,6 +124,25 @@
         <button id="btn-diag" class="hud-btn" type="button" title="Show hardware & mouse event diagnostics">
           ⚙ Diag
         </button>
+        <button id="btn-pause" class="hud-btn" type="button" title="Pause game or return to setup">
+          ⏸ Pause
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pause / Back to Setup Overlay -->
+  <div id="pause-overlay" class="pause-overlay hud-interactive hidden" role="dialog" aria-modal="true" aria-label="Game Paused">
+    <div class="pause-card">
+      <div class="eyebrow">PAUSED</div>
+      <h2>TAKE A BREATHER</h2>
+      <p id="pause-summary" class="pause-summary">Wave 1 • Score 0 • 100% Acc</p>
+      <div class="pause-actions">
+        <button id="btn-resume" class="start-btn" type="button">▶ RESUME</button>
+        <div class="pause-sub-actions">
+          <button id="btn-restart" class="hud-btn pause-sub-btn" type="button">↻ Restart</button>
+          <button id="btn-back" class="hud-btn pause-sub-btn" type="button">← Back to Setup</button>
+        </div>
       </div>
     </div>
   </div>
@@ -141,8 +160,8 @@
         <div class="option-row">
           <span class="option-label">SKY</span>
           <div class="pill-group" role="group" aria-label="Sky theme">
-            <button class="pill-btn active" type="button" data-theme="dusk">🌙 Dusk</button>
-            <button class="pill-btn" type="button" data-theme="day">☀ Day</button>
+            <button class="pill-btn" type="button" data-theme="dusk">🌙 Dusk</button>
+            <button class="pill-btn active" type="button" data-theme="day">☀ Day</button>
           </div>
         </div>
 

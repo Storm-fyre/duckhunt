@@ -41,6 +41,12 @@ const btnAudio = document.getElementById("btn-audio");
 const btnTheme = document.getElementById("btn-theme");
 const btnFullscreen = document.getElementById("btn-fullscreen");
 const btnDiag = document.getElementById("btn-diag");
+const btnPause = document.getElementById("btn-pause");
+const pauseOverlayEl = document.getElementById("pause-overlay");
+const pauseSummaryEl = document.getElementById("pause-summary");
+const btnResume = document.getElementById("btn-resume");
+const btnRestart = document.getElementById("btn-restart");
+const btnBack = document.getElementById("btn-back");
 const themeMetaEl = document.querySelector('meta[name="theme-color"]');
 const themePills = Array.from(document.querySelectorAll("[data-theme]"));
 const difficultyPills = Array.from(document.querySelectorAll("[data-difficulty]"));
@@ -217,7 +223,7 @@ async function enterFullscreenLandscape() {
   }
 }
 
-let activeTheme = "dusk";
+let activeTheme = "day";
 let activeDifficulty = "medium";
 
 function applyTheme(theme) {
@@ -239,6 +245,16 @@ function applyDifficulty(difficulty) {
   difficultyPills.forEach((pill) => {
     pill.classList.toggle("active", pill.dataset.difficulty === difficulty);
   });
+}
+
+function setPauseState(paused) {
+  game.setPaused(paused);
+  pauseOverlayEl.classList.toggle("hidden", !paused);
+  btnPause.classList.toggle("active", paused);
+  if (paused) {
+    const acc = game.shots > 0 ? Math.round((game.hits / game.shots) * 100) : 100;
+    pauseSummaryEl.textContent = `Wave ${game.wave} • Score ${game.score} • ${acc}% Acc`;
+  }
 }
 
 themePills.forEach((pill) => {
@@ -265,6 +281,7 @@ btnStart.addEventListener("click", async () => {
 
   startOverlay.classList.add("hidden");
   hud.classList.remove("hidden");
+  setPauseState(false);
   game.setDifficulty(activeDifficulty);
   game.start();
 });
@@ -314,6 +331,39 @@ btnDiag.addEventListener("click", () => {
   const show = diagPanelEl.classList.toggle("hidden");
   btnDiag.classList.toggle("active", !show);
 });
+
+btnPause.addEventListener("click", () => {
+  if (!game.running) return;
+  setPauseState(!game.paused);
+});
+
+btnResume.addEventListener("click", () => {
+  setPauseState(false);
+});
+
+btnRestart.addEventListener("click", () => {
+  setPauseState(false);
+  game.setDifficulty(activeDifficulty);
+  game.start();
+});
+
+btnBack.addEventListener("click", () => {
+  setPauseState(false);
+  game.stop();
+  hud.classList.add("hidden");
+  startOverlay.classList.remove("hidden");
+  startStatus.textContent = "Ready — choose sky & difficulty, then tap Play.";
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && game.running && !game.paused) {
+    setPauseState(true);
+  }
+});
+
+// Initialize default theme & difficulty
+applyTheme(activeTheme);
+applyDifficulty(activeDifficulty);
 
 // Update HTTPS badge immediately
 diagSecureEl.textContent = gyro.isSecure ? "HTTPS: SECURE" : "HTTPS: BLOCKED (HTTP)";
